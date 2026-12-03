@@ -41,7 +41,7 @@
   <div class="tablewrap"><table><thead><tr><th>Comprador</th><th>Teléfono</th><th>Números</th><th>Vendido por</th><th>Estado</th><th></th></tr></thead><tbody id="buyersRows"></tbody></table></div>
   <div class="empty hidden" id="noBuyers">Todavía no hay compradores cargados. Tocá un número disponible en la grilla para asignarlo.</div>
  </section>
- <p class="note">Los datos se guardan en este navegador. Para que varios coordinadores compartan la misma información desde distintos dispositivos, hace falta conectar una base de datos online.</p>
+ <p class="note">Los datos se guardan en la base online y se comparten entre todos los coordinadores.</p>
 </main>
 <div class="backdrop" id="backdrop"><div class="modal">
  <div class="modalhead"><div><div class="eyebrow">DATOS DE LA RIFA</div><h2 id="modalTitle">Número 000</h2></div><button class="close" id="close">×</button></div>
@@ -57,8 +57,25 @@
 <script>
 const PASSWORD="majane2026",KEY="dorja_rifa_dorja_v2";const SELLERS=["Shirly Anabella Winer", "Tatiana Zilberstein", "Malena Zoé Abas", "Mayra Sabrina Silberkasten", "Uriel Natan Judkevitch", "Sabrina Marasch Donzis", "Gonzalo Slaen", "Iara Sol Shalum", "Shirly Jusid", "Fiona Milena Hajwentreger", "Nicolás Helueni", "Agustina Yael Angel", "Martín Israel", "Tobias Ilan Hendler", "Sol Malena Waldman", "Thiago Hendler", "Lara Milena Taiter", "Natalia Walovnik", "Luna Divenosa", "Tali Camil Scharovsky Zylbersziajn", "Elián Ariel Umansky", "Tatiana Mijal Sclover", "Jazmin Natalia Waldman", "Lara Slupski", "Micaela Yael Cembal", "Julieta Dantowitz", "Shirli Ermel", "Jazmin Tamar Silbergleit", "Iara Litvinoff", "Eliana Eva Chejfec", "Valentina Soto", "Ana Lowenstein", "Morena Gabay", "Gianella Sainer", "Sofía Zilberstein", "Ioel Gaite Llernovoy", "Victoria Ludmila Dameschik", "Federico Goldzamd", "Natali Alfie", "Valentina Sol Salama", "Emma Nadine Waisman", "Pilar Arias", "Lucas Uriel Jurberg", "Nahiara Jazmin Wainstein", "Tobias Iair Navarro", "Magalí Julieta Mooney Sirotinsky", "Malena Alfie", "Sofia Stratievsky Fainberg", "Tomás Noah Serfaty", "Michelle Liberman"];let data={},price=0;
 for(let i=0;i<1000;i++)data[i]={status:"available",name:"",phone:"",seller:"",notes:""};
-function load(){try{let x=JSON.parse(localStorage.getItem(KEY)||"null");if(x){data={...data,...x.data};Object.values(data).forEach(r=>{if(r.seller===undefined)r.seller=""});price=Number(x.price)||0}}catch(e){}}
-function save(){localStorage.setItem(KEY,JSON.stringify({data,price}))}
+const SB_URL="httsb_secret_yMLZjmM-ejbbBCok9V3N8w_smpVLDHCt/v1/";
+const SB_KEY="sb_publishable_fE0pKYwCcVQcM2yFb5hwjg_umgV_77S";
+const H={apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"};
+async function load(){
+  const [nums,cfg]=await Promise.all([
+    fetch(SB_URL+"/rest/v1/numeros?select=*&limit=2000",{headers:H}).then(r=>r.json()),
+    fetch(SB_URL+"/rest/v1/config?select=*",{headers:H}).then(r=>r.json())
+  ]);
+  nums.forEach(r=>{data[r.id]={status:r.status||"available",name:r.name||"",phone:r.phone||"",seller:r.seller||"",notes:r.notes||""}});
+  const p=cfg.find(c=>c.clave==="precio");
+  price=p?Number(p.valor)||0:0;
+}
+async function saveNumero(i){
+  const r=data[i];
+  await fetch(SB_URL+"/rest/v1/numeros",{method:"POST",headers:{...H,Prefer:"resolution=merge-duplicates"},body:JSON.stringify({id:i,status:r.status,name:r.name,phone:r.phone,seller:r.seller,notes:r.notes})});
+}
+async function savePrecio(){
+  await fetch(SB_URL+"/rest/v1/config",{method:"POST",headers:{...H,Prefer:"resolution=merge-duplicates"},body:JSON.stringify({clave:"precio",valor:price})});
+}
 const fmt=n=>new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(n);
 const label=s=>({available:"Disponible",reserved:"Reservado",pending:"Pendiente de pago",paid:"Pagado"})[s];
 const sellerSelect=document.getElementById("seller"),sellerSearch=document.getElementById("sellerSearch");
@@ -72,13 +89,13 @@ function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function render(){stats();renderGrid();buyers()}
 function openRecord(i){let r=data[i];document.getElementById("numId").value=i;document.getElementById("modalTitle").textContent="Número "+String(i).padStart(3,"0");document.getElementById("name").value=r.name;document.getElementById("phone").value=r.phone;document.getElementById("status").value=r.status;document.getElementById("notes").value=r.notes;sellerSearch.value="";fillSellers("",r.seller||"");document.getElementById("backdrop").style.display="flex"}
 function closeModal(){document.getElementById("backdrop").style.display="none"}
-document.getElementById("loginForm").onsubmit=e=>{e.preventDefault();if(document.getElementById("password").value===PASSWORD){load();document.getElementById("login").classList.add("hidden");document.getElementById("app").classList.remove("hidden");document.getElementById("price").value=price||"";render()}else document.getElementById("loginError").textContent="La contraseña no es correcta."};
+document.getElementById("loginForm").onsubmit=async e=>{e.preventDefault();if(document.getElementById("password").value===PASSWORD){await load();document.getElementById("login").classList.add("hidden");document.getElementById("app").classList.remove("hidden");document.getElementById("price").value=price||"";render();setInterval(async()=>{await load();render()},10000)}else document.getElementById("loginError").textContent="La contraseña no es correcta."};
 document.getElementById("logout").onclick=()=>{document.getElementById("app").classList.add("hidden");document.getElementById("login").classList.remove("hidden");document.getElementById("password").value=""};
-document.getElementById("recordForm").onsubmit=e=>{e.preventDefault();let i=Number(document.getElementById("numId").value),s=document.getElementById("status").value,n=document.getElementById("name").value.trim();if(s!=="available"&&!n){alert("Completá el nombre para reservar o vender este número.");return}data[i]={status:s,name:n,phone:document.getElementById("phone").value.trim(),seller:document.getElementById("seller").value,notes:document.getElementById("notes").value.trim()};save();render();closeModal()};
-function release(){let i=Number(document.getElementById("numId").value);data[i]={status:"available",name:"",phone:"",seller:"",notes:""};save();render();closeModal()}
+document.getElementById("recordForm").onsubmit=e=>{e.preventDefault();let i=Number(document.getElementById("numId").value),s=document.getElementById("status").value,n=document.getElementById("name").value.trim();if(s!=="available"&&!n){alert("Completá el nombre para reservar o vender este número.");return}data[i]={status:s,name:n,phone:document.getElementById("phone").value.trim(),seller:document.getElementById("seller").value,notes:document.getElementById("notes").value.trim()};saveNumero(i);render();closeModal()};
+function release(){let i=Number(document.getElementById("numId").value);data[i]={status:"available",name:"",phone:"",seller:"",notes:""};saveNumero(i);render();closeModal()}
 document.getElementById("release").onclick=release;document.getElementById("close").onclick=closeModal;document.getElementById("cancel").onclick=closeModal;document.getElementById("backdrop").onclick=e=>{if(e.target.id==="backdrop")closeModal()};
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));document.getElementById("gridView").classList.toggle("hidden",b.dataset.tab!=="grid");document.getElementById("buyersView").classList.toggle("hidden",b.dataset.tab!=="buyers")});
-document.getElementById("gridSearch").oninput=renderGrid;document.getElementById("filter").onchange=renderGrid;document.getElementById("buyerSearch").oninput=buyers;document.getElementById("price").oninput=e=>{price=Number(e.target.value)||0;save();stats()};
+document.getElementById("gridSearch").oninput=renderGrid;document.getElementById("filter").onchange=renderGrid;document.getElementById("buyerSearch").oninput=buyers;document.getElementById("price").oninput=e=>{price=Number(e.target.value)||0;savePrecio();stats()};
 document.getElementById("addBuyer").onclick=()=>{document.querySelector('[data-tab="grid"]').click();let i=Array.from({length:1000},(_,i)=>i).find(i=>data[i].status==="available");if(i===undefined){alert("No quedan números disponibles.");return}openRecord(i)};
 document.getElementById("print").onclick=()=>window.print();
 document.getElementById("export").onclick=()=>{let rows=[["Numero","Estado","Nombre comprador","Telefono","Vendido por","Observaciones"],...Array.from({length:1000},(_,i)=>[String(i).padStart(3,"0"),label(data[i].status),data[i].name,data[i].phone,data[i].seller||"",data[i].notes])];let csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");let blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="Rifa_Dorja_compradores.csv";a.click();URL.revokeObjectURL(u)};
