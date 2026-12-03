@@ -65,6 +65,7 @@ async function load(){
     fetch(SB_URL+"/rest/v1/numeros?select=*&limit=2000",{headers:H}).then(r=>r.json()),
     fetch(SB_URL+"/rest/v1/config?select=*",{headers:H}).then(r=>r.json())
   ]);
+  if(!Array.isArray(nums)||!Array.isArray(cfg))throw new Error(nums.message||nums.error||cfg.message||"Respuesta inesperada de Supabase");
   nums.forEach(r=>{data[r.id]={status:r.status||"available",name:r.name||"",phone:r.phone||"",seller:r.seller||"",notes:r.notes||""}});
   const p=cfg.find(c=>c.clave==="precio");
   price=p?Number(p.valor)||0:0;
@@ -89,7 +90,7 @@ function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function render(){stats();renderGrid();buyers()}
 function openRecord(i){let r=data[i];document.getElementById("numId").value=i;document.getElementById("modalTitle").textContent="Número "+String(i).padStart(3,"0");document.getElementById("name").value=r.name;document.getElementById("phone").value=r.phone;document.getElementById("status").value=r.status;document.getElementById("notes").value=r.notes;sellerSearch.value="";fillSellers("",r.seller||"");document.getElementById("backdrop").style.display="flex"}
 function closeModal(){document.getElementById("backdrop").style.display="none"}
-document.getElementById("loginForm").onsubmit=async e=>{e.preventDefault();if(document.getElementById("password").value===PASSWORD){await load();document.getElementById("login").classList.add("hidden");document.getElementById("app").classList.remove("hidden");document.getElementById("price").value=price||"";render();setInterval(async()=>{await load();render()},10000)}else document.getElementById("loginError").textContent="La contraseña no es correcta."};
+document.getElementById("loginForm").onsubmit=async e=>{e.preventDefault();const err=document.getElementById("loginError");if(document.getElementById("password").value!==PASSWORD){err.textContent="La contraseña no es correcta.";return}err.textContent="Conectando…";try{await load()}catch(ex){console.error(ex);err.textContent="Error de conexión: "+ex.message;return}err.textContent="";document.getElementById("login").classList.add("hidden");document.getElementById("app").classList.remove("hidden");document.getElementById("price").value=price||"";render();setInterval(async()=>{try{await load();render()}catch(ex){console.error(ex)}},10000)};
 document.getElementById("logout").onclick=()=>{document.getElementById("app").classList.add("hidden");document.getElementById("login").classList.remove("hidden");document.getElementById("password").value=""};
 document.getElementById("recordForm").onsubmit=e=>{e.preventDefault();let i=Number(document.getElementById("numId").value),s=document.getElementById("status").value,n=document.getElementById("name").value.trim();if(s!=="available"&&!n){alert("Completá el nombre para reservar o vender este número.");return}data[i]={status:s,name:n,phone:document.getElementById("phone").value.trim(),seller:document.getElementById("seller").value,notes:document.getElementById("notes").value.trim()};saveNumero(i);render();closeModal()};
 function release(){let i=Number(document.getElementById("numId").value);data[i]={status:"available",name:"",phone:"",seller:"",notes:""};saveNumero(i);render();closeModal()}
